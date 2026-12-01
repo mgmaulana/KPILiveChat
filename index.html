@@ -766,17 +766,30 @@
 
         function parseSheetEvaluations(csvText) {
             const rows = parseCsv(csvText);
-            const headerIndex = rows.findIndex((row) =>
-                kpiConfig.every((item) =>
-                    row.some((cell) => cell.trim().toLocaleLowerCase('id-ID') === item.code.toLocaleLowerCase('id-ID'))
-                )
-            );
+            const headerIndex = rows.findIndex((row) => {
+                const headers = row.map((cell) => cell.trim().toLocaleLowerCase('id-ID'));
+                const hasExpectedHeaders = kpiConfig.every((item) => headers.includes(item.code.toLocaleLowerCase('id-ID')));
+                const p5Count = headers.filter((header) => header === 'p5').length;
+                const hasP6Typo = !headers.includes('p6') && p5Count > 1 &&
+                    ['p1', 'p2', 'p3', 'p4'].every((code) => headers.includes(code));
+                return hasExpectedHeaders || hasP6Typo;
+            });
             if (headerIndex < 0) {
                 throw new Error('Header kolom P1 sampai P6 tidak ditemukan di Google Sheets.');
             }
 
             const headers = rows[headerIndex].map((cell) => cell.trim().toLocaleLowerCase('id-ID'));
-            const scoreIndexes = kpiConfig.map((item) => headers.indexOf(item.code.toLocaleLowerCase('id-ID')));
+            const p5Indexes = headers.reduce((indexes, header, index) => {
+                if (header === 'p5') indexes.push(index);
+                return indexes;
+            }, []);
+            const p6AliasIndex = !headers.includes('p6') && p5Indexes.length > 1
+                ? p5Indexes[p5Indexes.length - 1]
+                : -1;
+            const scoreIndexes = kpiConfig.map((item) => {
+                const code = item.code.toLocaleLowerCase('id-ID');
+                return code === 'p6' && p6AliasIndex >= 0 ? p6AliasIndex : headers.indexOf(code);
+            });
             if (scoreIndexes.some((index) => index < 0)) {
                 throw new Error('Kolom P1 sampai P6 harus tersedia di Google Sheets.');
             }
